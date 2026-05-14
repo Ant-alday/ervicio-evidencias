@@ -6,10 +6,10 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import java.time.LocalDateTime;
 import java.util.List;
-
 
 @RestController
 @RequestMapping("/api/evidencias/fotos-antes")
@@ -18,20 +18,22 @@ public class FotosAntesController {
 
     private final FotosAntesService fotosAntesService;
 
+    // ── Consultas — ADMIN, SISTEMA y EMPLEADO pueden leer ────────
+    // SISTEMA permite que MS2 u otros microservicios consulten estas fotos.
+
+    @PreAuthorize("hasRole('ADMIN') or hasRole('SISTEMA') or hasRole('EMPLEADO')")
     @GetMapping
     public ResponseEntity<List<FotosAntesDTO>> findAll() {
         return ResponseEntity.ok(fotosAntesService.findAll());
     }
 
+    @PreAuthorize("hasRole('ADMIN') or hasRole('SISTEMA') or hasRole('EMPLEADO')")
     @GetMapping("/{folio}")
     public ResponseEntity<FotosAntesDTO> findByFolio(@PathVariable String folio) {
         return ResponseEntity.ok(fotosAntesService.findByFolio(folio));
     }
 
-    /**
-     * Busca fotos por ID de incidencia.
-     * GET /api/evidencias/fotos-antes/historial/1
-     */
+    @PreAuthorize("hasRole('ADMIN') or hasRole('SISTEMA') or hasRole('EMPLEADO')")
     @GetMapping("/historial/{idHistorialEstado}")
     public ResponseEntity<List<FotosAntesDTO>> findByHistorial(
             @PathVariable Long idHistorialEstado) {
@@ -39,10 +41,7 @@ public class FotosAntesController {
                 fotosAntesService.findByHistorialEstado(idHistorialEstado));
     }
 
-    /**
-     * Busca fotos subidas en un rango de fechas.
-     * GET /api/evidencias/fotos-antes/fecha?inicio=2026-04-01T00:00:00&fin=2026-04-30T23:59:59
-     */
+    @PreAuthorize("hasRole('ADMIN') or hasRole('SISTEMA')")
     @GetMapping("/fecha")
     public ResponseEntity<List<FotosAntesDTO>> findByFechaEntre(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime inicio,
@@ -50,27 +49,28 @@ public class FotosAntesController {
         return ResponseEntity.ok(fotosAntesService.findByFechaEntre(inicio, fin));
     }
 
-    /**
-     * Busca fotos subidas a partir de una fecha.
-     * GET /api/evidencias/fotos-antes/desde?fecha=2026-04-20T00:00:00
-     */
+    @PreAuthorize("hasRole('ADMIN') or hasRole('SISTEMA')")
     @GetMapping("/desde")
     public ResponseEntity<List<FotosAntesDTO>> findByFechaDesde(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime fecha) {
         return ResponseEntity.ok(fotosAntesService.findByFechaDesde(fecha));
     }
 
-    /**
-     * Sube una foto del problema.
-     * La incidencia DEBE estar en estado REPORTADO.
-     * Body: { "idHistorialEstado": 1, "url": "..." }
-     */
+    // ── Escritura — ADMIN y EMPLEADO pueden subir fotos ──────────
+    // El CIUDADANO sube la foto cuando reporta la incidencia (validación
+    // de estado REPORTADO se hace en el servicio, no en el rol).
+    // EMPLEADO también puede subir si la lógica del negocio lo permite.
+
+    @PreAuthorize("hasRole('ADMIN') or hasRole('EMPLEADO') or hasRole('CIUDADANO')")
     @PostMapping
     public ResponseEntity<FotosAntesDTO> save(@Valid @RequestBody FotosAntesDTO dto) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(fotosAntesService.save(dto));
     }
 
+    // ── Eliminar — solo ADMIN ─────────────────────────────────────
+
+    @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/{folio}")
     public ResponseEntity<Void> delete(@PathVariable String folio) {
         fotosAntesService.delete(folio);

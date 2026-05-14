@@ -34,7 +34,11 @@ public class FotosProcesoServiceImpl implements FotosProcesoService {
     public List<FotosProcesoDTO> findAll() {
         return fotosProcesoRepository.findAll()
                 .stream()
-                .map(fotosProcesoMapper::toDTO)
+                .map(foto -> {
+                    FotosProcesoDTO dto = fotosProcesoMapper.toDTO(foto);
+                    enrichDTO(dto); // ✅ CORREGIDO: enriquecer con datos de MS2 y MS3
+                    return dto;
+                })
                 .collect(Collectors.toList());
     }
 
@@ -44,7 +48,9 @@ public class FotosProcesoServiceImpl implements FotosProcesoService {
         var foto = fotosProcesoRepository.findById(folio)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Foto no encontrada con folio: " + folio));
-        return fotosProcesoMapper.toDTO(foto);
+        FotosProcesoDTO dto = fotosProcesoMapper.toDTO(foto);
+        enrichDTO(dto); // ✅ CORREGIDO: enriquecer también en findByFolio
+        return dto;
     }
 
     @Override
@@ -52,7 +58,11 @@ public class FotosProcesoServiceImpl implements FotosProcesoService {
     public List<FotosProcesoDTO> findByHistorialEstado(Long idHistorialEstado) {
         return fotosProcesoRepository.findByIdHistorialEstado(idHistorialEstado)
                 .stream()
-                .map(fotosProcesoMapper::toDTO)
+                .map(foto -> {
+                    FotosProcesoDTO dto = fotosProcesoMapper.toDTO(foto);
+                    enrichDTO(dto);
+                    return dto;
+                })
                 .collect(Collectors.toList());
     }
 
@@ -61,7 +71,11 @@ public class FotosProcesoServiceImpl implements FotosProcesoService {
     public List<FotosProcesoDTO> findByFechaEntre(LocalDateTime inicio, LocalDateTime fin) {
         return fotosProcesoRepository.findByFechaBetween(inicio, fin)
                 .stream()
-                .map(fotosProcesoMapper::toDTO)
+                .map(foto -> {
+                    FotosProcesoDTO dto = fotosProcesoMapper.toDTO(foto);
+                    enrichDTO(dto);
+                    return dto;
+                })
                 .collect(Collectors.toList());
     }
 
@@ -70,7 +84,11 @@ public class FotosProcesoServiceImpl implements FotosProcesoService {
     public List<FotosProcesoDTO> findByFechaDesde(LocalDateTime fecha) {
         return fotosProcesoRepository.findByFechaAfter(fecha)
                 .stream()
-                .map(fotosProcesoMapper::toDTO)
+                .map(foto -> {
+                    FotosProcesoDTO dto = fotosProcesoMapper.toDTO(foto);
+                    enrichDTO(dto);
+                    return dto;
+                })
                 .collect(Collectors.toList());
     }
 
@@ -100,7 +118,9 @@ public class FotosProcesoServiceImpl implements FotosProcesoService {
 
         var saved = fotosProcesoRepository.save(
                 fotosProcesoMapper.toModel(dto, folio));
-        return fotosProcesoMapper.toDTO(saved);
+        FotosProcesoDTO resultado = fotosProcesoMapper.toDTO(saved);
+        enrichDTO(resultado);
+        return resultado;
     }
 
     @Override
@@ -110,6 +130,41 @@ public class FotosProcesoServiceImpl implements FotosProcesoService {
                     "Foto no encontrada con folio: " + folio);
         fotosProcesoRepository.deleteById(folio);
     }
+
+    // ── Metodo de enriquecimiento ─────────────────────────────────
+
+    /**
+     * Enriquece el DTO con datos de MS2 (estado, titulo de incidencia)
+     * y MS3 (nombre del personal). Si alguno falla, deja el campo en null
+     * sin romper la respuesta.
+     */
+    private void enrichDTO(FotosProcesoDTO dto) {
+        if (dto.getIdHistorialEstado() == null) return;
+
+        try {
+            HistorialEstadoResponseDTO historial =
+                    historialEstadosClient.getIncidenciaById(dto.getIdHistorialEstado());
+
+            if (historial != null) {
+                dto.setEstadoIncidencia(historial.getEstado());
+                dto.setTituloIncidencia(historial.getTitulo());
+                dto.setPersonalId(historial.getPersonalId());
+
+                // Enriquecer nombre del personal desde MS3
+                if (historial.getPersonalId() != null) {
+                    PersonalResponseDTO personal = fetchPersonal(historial.getPersonalId());
+                    if (personal != null) {
+                        dto.setNombrePersonal(personal.getNombre());
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("⚠️ No se pudo enriquecer FotosProceso folio={} desde MS2/MS3: {}",
+                    dto.getFolioProceso(), e.getMessage());
+        }
+    }
+
+    // ── Metodos auxiliares ────────────────────────────────────────
 
     private String generarFolioSeguro() {
         int anio = LocalDate.now().getYear();
@@ -149,7 +204,11 @@ public class FotosProcesoServiceImpl implements FotosProcesoService {
     }
 
     private PersonalResponseDTO fetchPersonal(Long personalId) {
-        try { return gestionClient.getPersonalById(personalId); }
-        catch (Exception e) { return null; }
+        try {
+            return gestionClient.getPersonalById(personalId);
+        } catch (Exception e) {
+            log.warn("No se pudo obtener personal {} de MS3: {}", personalId, e.getMessage());
+            return null;
+        }
     }
 }

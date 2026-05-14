@@ -1,5 +1,5 @@
 # Imagen base: Java 17 en Alpine (versión ligera de Linux)
-FROM eclipse-temurin:17-jre-alpine
+FROM eclipse-temurin:21-jre-alpine
 
 # Directorio de trabajo dentro del contenedor
 WORKDIR /app

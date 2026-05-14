@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.*;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -17,20 +18,21 @@ public class FotosProcesoController {
 
     private final FotosProcesoService fotosProcesoService;
 
+    // ── Consultas — ADMIN, SISTEMA y EMPLEADO pueden leer ────────
+
+    @PreAuthorize("hasRole('ADMIN') or hasRole('SISTEMA') or hasRole('EMPLEADO')")
     @GetMapping
     public ResponseEntity<List<FotosProcesoDTO>> findAll() {
         return ResponseEntity.ok(fotosProcesoService.findAll());
     }
 
+    @PreAuthorize("hasRole('ADMIN') or hasRole('SISTEMA') or hasRole('EMPLEADO')")
     @GetMapping("/{folio}")
     public ResponseEntity<FotosProcesoDTO> findByFolio(@PathVariable String folio) {
         return ResponseEntity.ok(fotosProcesoService.findByFolio(folio));
     }
 
-    /**
-     * Busca fotos de proceso por ID de incidencia.
-     * GET /api/evidencias/fotos-proceso/historial/1
-     */
+    @PreAuthorize("hasRole('ADMIN') or hasRole('SISTEMA') or hasRole('EMPLEADO')")
     @GetMapping("/historial/{idHistorialEstado}")
     public ResponseEntity<List<FotosProcesoDTO>> findByHistorial(
             @PathVariable Long idHistorialEstado) {
@@ -38,10 +40,7 @@ public class FotosProcesoController {
                 fotosProcesoService.findByHistorialEstado(idHistorialEstado));
     }
 
-    /**
-     * Busca por rango de fechas.
-     * GET /api/evidencias/fotos-proceso/fecha?inicio=2026-04-01T00:00:00&fin=2026-04-30T23:59:59
-     */
+    @PreAuthorize("hasRole('ADMIN') or hasRole('SISTEMA')")
     @GetMapping("/fecha")
     public ResponseEntity<List<FotosProcesoDTO>> findByFechaEntre(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime inicio,
@@ -49,34 +48,26 @@ public class FotosProcesoController {
         return ResponseEntity.ok(fotosProcesoService.findByFechaEntre(inicio, fin));
     }
 
-    /**
-     * Busca desde una fecha.
-     * GET /api/evidencias/fotos-proceso/desde?fecha=2026-04-20T00:00:00
-     */
+    @PreAuthorize("hasRole('ADMIN') or hasRole('SISTEMA')")
     @GetMapping("/desde")
     public ResponseEntity<List<FotosProcesoDTO>> findByFechaDesde(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime fecha) {
         return ResponseEntity.ok(fotosProcesoService.findByFechaDesde(fecha));
     }
 
-    /**
-     * Sube una foto de proceso. ES OPCIONAL.
-     * La incidencia DEBE estar en estado EN_PROCESO.
-     * Solo el personal asignado puede subirla.
-     *
-     * Body:
-     * {
-     *   "idHistorialEstado": 1,
-     *   "personalId": 6,
-     *   "url": "http://servidor/imagenes/proceso/bache-trabajando.jpg"
-     * }
-     */
+    // ── Escritura — EMPLEADO y ADMIN suben fotos de proceso ──────
+    // La validación de que sea el personal asignado se hace en el servicio.
+
+    @PreAuthorize("hasRole('ADMIN') or hasRole('EMPLEADO')")
     @PostMapping
     public ResponseEntity<FotosProcesoDTO> save(@Valid @RequestBody FotosProcesoDTO dto) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(fotosProcesoService.save(dto));
     }
 
+    // ── Eliminar — solo ADMIN ─────────────────────────────────────
+
+    @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/{folio}")
     public ResponseEntity<Void> delete(@PathVariable String folio) {
         fotosProcesoService.delete(folio);
